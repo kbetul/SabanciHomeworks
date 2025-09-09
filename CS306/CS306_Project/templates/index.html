@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Table Insertions</title>
+    <script>
+        // Function to fetch data for dropdowns
+        async function fetchForeignKeyData() {
+            try {
+                const response = await fetch('/fetch_data');
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.statusText}`);
+                }
+                const data = await response.json();
+
+                // Populate Plane dropdown
+                const planeDropdown = document.getElementById('planeID');
+                if (planeDropdown) {
+                    planeDropdown.innerHTML = '<option value="">Select a Plane</option>';
+                    data.planes.forEach(plane => {
+                        const option = document.createElement('option');
+                        option.value = plane;
+                        option.textContent = `Plane ID: ${plane}`;
+                        planeDropdown.appendChild(option);
+                    });
+                }
+
+                const routeDropdown = document.getElementById('routeID');
+                if (routeDropdown) {
+                    routeDropdown.innerHTML = '<option value="">Select a Route</option>';
+                    data.routes.forEach(route => {
+                        const option = document.createElement('option');
+                        option.value = route.rid;
+                        option.textContent = `Route ID: ${route.rid} (From: ${route.from_airport}, To: ${route.to_airport}, Distance: ${route.distance} km)`;
+                        routeDropdown.appendChild(option);
+                    });
+                }
+
+                const fromAirportDropdown = document.getElementById('from_airport');
+                const toAirportDropdown = document.getElementById('to_airport');
+                if (fromAirportDropdown && toAirportDropdown) {
+                    fromAirportDropdown.innerHTML = '<option value="">Select an Airport</option>';
+                    toAirportDropdown.innerHTML = '<option value="">Select an Airport</option>';
+                    data.airports.forEach(airport => {
+                        const optionFrom = document.createElement('option');
+                        optionFrom.value = airport.airport_code; // Use airport_code as the value
+                        optionFrom.textContent = `${airport.airport_name} (${airport.airport_code})`; // Display both name and code
+                        fromAirportDropdown.appendChild(optionFrom);
+
+                        const optionTo = optionFrom.cloneNode(true); // Clone the option for the destination dropdown
+                        toAirportDropdown.appendChild(optionTo);
+                    });
+                }
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                document.getElementById("responseMessage").innerText = `Error fetching data: ${error.message}`;
+            }
+        }
+
+        async function fetchFlightIDs() {
+        try {
+            const response = await fetch('/fetch_flights'); // Backend endpoint to fetch flight IDs
+            if (!response.ok) {
+                throw new Error(`Server error: ${response.statusText}`);
+            }
+            const data = await response.json();
+
+            const flightDropdown = document.getElementById('flightID');
+            flightDropdown.innerHTML = '<option value="">Select a Flight</option>'; // Reset dropdown
+
+            data.flights.forEach(flight => {
+                const option = document.createElement('option');
+                option.value = flight.fid;
+                option.textContent = `Flight ID: ${flight.fid}`;
+                flightDropdown.appendChild(option);
+            });
+        } catch (error) {
+            console.error('Error fetching flight IDs:', error);
+            document.getElementById("responseMessage").innerText = `Error fetching flight IDs: ${error.message}`;
+        }
+    }
+
+        // Function to show the relevant form
+        function showForm() {
+            const forms = ["PilotForm", "RouteForm", "PlaneForm", "FlightForm", "PassengerCountForm"];
+            forms.forEach(form => document.getElementById(form).style.display = "none");
+
+            const selectedForm = document.getElementById("tableSelect").value + "Form";
+            const formElement = document.getElementById(selectedForm);
+            if (formElement) {
+            formElement.style.display = "block";
+            if (selectedForm === "PassengerCountForm") {
+                fetchFlightIDs(); // Fetch flight IDs only for the Passenger Count form
+            }
+        }
+
+            // Fetch foreign key data for relevant forms
+            if (selectedForm === "RouteForm" || selectedForm === "PlaneForm" || selectedForm === "FlightForm") {
+                fetchForeignKeyData();
+            }
+            if (selectedForm !== "PassengerCountForm") {
+                fetchTableData();
+            }
+
+            // Fetch table data for the selected table
+            fetchTableData();
+        }
+
+        // Function to submit a form and refresh table data
+        async function submitForm(event, formId) {
+            event.preventDefault();
+
+            const form = document.getElementById(formId);
+            const formData = new FormData(form);
+
+            const response = await fetch(form.action, {
+                method: form.method,
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (result.error) {
+                document.getElementById("responseMessage").innerText = result.error;
+            } else {
+                document.getElementById("responseMessage").innerText = result.success;
+                if (formId === "PassengerCountFormId") {
+                    document.getElementById("passengerCountResult").innerText = result.success;
+                }
+                fetchTableData(); // Refresh table data after successful insertion
+            }
+        }
+
+        async function fetchTableData() {
+    const tableName = document.getElementById("tableSelect").value;
+
+    // Skip fetching table data for PassengerCountForm
+    if (tableName === "PassengerCount") {
+        document.getElementById("tableData").innerHTML = ""; // Clear table data section
+        return;
+    }
+
+    const response = await fetch(`/fetch_table?table=${tableName}`);
+    const data = await response.json();
+
+    const tableDiv = document.getElementById("tableData");
+    tableDiv.innerHTML = "";
+
+    if (data.error) {
+        tableDiv.innerHTML = `<p style="color: red;">Error: ${data.error}</p>`;
+        return;
+    }
+
+    // Create table
+    const table = document.createElement("table");
+    table.border = "1";
+    table.style.marginTop = "20px";
+    table.style.width = "100%";
+    table.style.borderCollapse = "collapse";
+
+    // Add table header
+    const headerRow = document.createElement("tr");
+    data.columns.forEach(column => {
+        const th = document.createElement("th");
+        th.textContent = column;
+        th.style.border = "1px solid black";
+        th.style.padding = "8px";
+        th.style.textAlign = "center";
+        headerRow.appendChild(th);
+    });
+    table.appendChild(headerRow);
+
+    // Add table rows
+    data.rows.forEach(row => {
+        const tr = document.createElement("tr");
+        data.columns.forEach(column => {
+            const td = document.createElement("td");
+            td.textContent = row[column];
+            td.style.border = "1px solid black";
+            td.style.padding = "8px";
+            td.style.textAlign = "center";
+            tr.appendChild(td);
+        });
+        table.appendChild(tr);
+    });
+
+    // Append table to the div
+    tableDiv.appendChild(table);
+}
+
+    </script>
+</head>
+<body>
+    <h1>Insert Data into Tables</h1>
+
+    <label for="tableSelect">Select Table:</label>
+    <select id="tableSelect" onchange="showForm()">
+        <option value="Pilot">Pilot</option>
+        <option value="Route">Route</option>
+        <option value="Plane">Plane</option>
+        <option value="Flight">Flight</option>
+        <option value="PassengerCount">Passenger Count</option>
+    </select>    
+
+    <p id="responseMessage" style="color: green;"></p>
+
+    <!-- Passenger Count Form -->
+    <div id="PassengerCountForm" style="display: none;">
+        <h2>Get Passenger Count for Flight</h2>
+        <form id="PassengerCountFormId" action="/get_passenger_count" method="post" onsubmit="submitForm(event, 'PassengerCountFormId')">
+            <label for="flightID">Select Flight ID:</label>
+            <select id="flightID" name="flightID" required>
+                <option value="">Loading Flight IDs...</option>
+            </select><br>
+            <button type="submit">Get Passenger Count</button>
+        </form>
+        <p id="passengerCountResult"></p>
+    </div>
+
+    <!-- Pilot Form -->
+    <div id="PilotForm" style="display: none;">
+        <h2>Insert Pilot</h2>
+        <form id="PilotFormId" action="/insert" method="post" onsubmit="submitForm(event, 'PilotFormId')">
+            <input type="hidden" name="table_name" value="Pilot">
+            <label for="pid">pid:</label>
+            <input type="text" id="pid" name="pid" required><br>
+            <label for="pname">pname:</label>
+            <input type="text" id="pname" name="pname" required><br>
+            <label for="pilot_rank">pilot_rank:</label>
+            <input type="text" id="pilot_rank" name="pilot_rank" required><br>
+            <button type="submit">Insert Pilot</button>
+        </form>
+    </div>
+
+    <div id="RouteForm" style="display: none;">
+        <h2>Insert Route</h2>
+        <form id="RouteFormId" action="/insert" method="post" onsubmit="submitForm(event, 'RouteFormId')">
+            <input type="hidden" name="table_name" value="Route">
+            <label for="rid">Route ID:</label>
+            <input type="text" id="rid" name="rid" required><br>
+            <label for="from_airport">From Airport:</label>
+            <select id="from_airport" name="from_airport" required></select><br>
+            <label for="to_airport">To Airport:</label>
+            <select id="to_airport" name="to_airport" required></select><br>
+            <label for="distance">Distance:</label>
+            <input type="text" id="distance" name="distance" required><br>
+            <button type="submit">Insert Route</button>
+        </form>
+    </div>
+    
+
+    <!-- Plane Form -->
+    <div id="PlaneForm" style="display: none;">
+        <h2>Insert Plane</h2>
+        <form id="PlaneFormId" action="/insert" method="post" onsubmit="submitForm(event, 'PlaneFormId')">
+            <input type="hidden" name="table_name" value="Plane">
+            <label for="tailNum">Tail Number:</label>
+            <input type="text" id="tailNum" name="tailNum" required><br>
+            <label for="plane_type">Plane Type:</label>
+            <input type="text" id="plane_type" name="plane_type" required><br>
+            <button type="submit">Insert Plane</button>
+        </form>
+    </div>
+
+    <!-- Flight Form -->
+    <div id="FlightForm" style="display: none;">
+        <h2>Insert Flight</h2>
+        <form id="FlightFormId" action="/insert" method="post" onsubmit="submitForm(event, 'FlightFormId')">
+            <input type="hidden" name="table_name" value="Flight">
+            <label for="fid">Flight ID:</label>
+            <input type="text" id="fid" name="fid" required><br>
+            <label for="duration">Duration:</label>
+            <input type="text" id="duration" name="duration" required><br>
+            <label for="planeID">Plane ID:</label>
+            <select id="planeID" name="planeID" required></select><br>
+            <label for="routeID">Route ID:</label>
+            <select id="routeID" name="routeID" required></select><br>
+            <button type="submit">Insert Flight</button>
+        </form>
+    </div>
+
+    <h2>Current Table Data</h2>
+    <div id="tableData">
+        <!-- Dynamically populated table data will appear here -->
+    </div>
+</body>
+</html>
